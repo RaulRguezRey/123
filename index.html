@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cuenta atrás junio 2027</title>
+<meta name="claude:search" content="Cuenta atrás minimalista hasta una fecha de junio de 2027. Fondo negro y números blancos en pixel art, en días, horas, minutos y segundos, con un glitch monocromo en la cifra que cambia. Debajo hay un minijuego de correr y saltar: un triceratops de píxeles esquiva cristales al tocar la pantalla o pulsar espacio.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:#000;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;top:0;left:0;image-rendering:pixelated}
+#t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="t" role="timer"></div>
+<script>
+{
+  // CAMBIA AQUÍ LA FECHA (año, mes, día)
+  const META = [2027, 6, 18];
+
+  // Todo se dibuja en una única cuadrícula: un píxel del dibujo = P píxeles enteros de pantalla
+  const c = document.getElementById('c'), t = document.getElementById('t'), x = c.getContext('2d');
+  let W = 0, H = 0, P = 2;
+  const pinta = (f, px, py) => f.forEach((l, j) => { for (let i = 0; i < l.length; i++) if (l[i] === 'X') x.fillRect(px + i, py + j, 1, 1); });
+
+  // ===== CUENTA ATRÁS =====
+  const V = 'X......X', D = '.......X', I = 'X.......', A = '.X....X.', B = '..XXXX..', L = 'XXXXXXXX';
+  const seis = [B, A, V, I, I, 'X.XXXX..', 'XX....X.', V, V, V, V, A, B];
+  const cifras = [
+    [B, A, V, V, V, V, V, V, V, V, V, A, B],
+    ['....X...', '...XX...', '..X.X...', ...Array(9).fill('....X...'), '..XXXXX.'],
+    [B, A, V, D, D, '......X.', '.....X..', '....X...', '...X....', '..X.....', '.X......', I, L],
+    [B, A, V, D, D, '......X.', '...XXX..', '......X.', D, D, V, A, B],
+    ['......X.', '.....XX.', '....X.X.', '....X.X.', '...X..X.', '...X..X.', '..X...X.', '..X...X.', '.X....X.', L, '......X.', '......X.', '......X.'],
+    [L, I, I, I, I, 'X.XXXX..', 'XX....X.', D, D, D, V, A, B],
+    seis,
+    [L, D, D, '......X.', '......X.', '.....X..', '.....X..', '....X...', '....X...', '...X....', '...X....', '...X....', '...X....'],
+    [B, A, V, V, V, A, B, A, V, V, V, A, B],
+    seis.map(l => [...l].reverse().join('')).reverse()];
+
+  // letras: filas 0-2 ascendente, 3-7 cuerpo, 8-9 descendente
+  const letras = {
+    d: ',..X,..X,.XX,X.X,X.X,X.X,.XX', í: '.X,X.,..,X.,X.,X.,X.,X.', i: ',X,,X,X,X,X,X',
+    a: ',,,XX.,..X,.XX,X.X,.XX', s: ',,,.XX,X..,.X.,..X,XX.', h: ',X..,X..,XX.,X.X,X.X,X.X,X.X',
+    o: ',,,.X.,X.X,X.X,X.X,.X.', r: ',,,X.X,XX.,X..,X..,X..', m: ',,,XXXX.,X.X.X,X.X.X,X.X.X,X.X.X',
+    n: ',,,XX.,X.X,X.X,X.X,X.X', u: ',,,X.X,X.X,X.X,X.X,.XX', t: ',,.X.,XXX,.X.,.X.,.X.,.XX',
+    e: ',,,.X.,X.X,XXX,X..,.XX', g: ',,,.XX,X.X,X.X,X.X,.XX,..X,XX.'};
+  for (const l in letras) letras[l] = letras[l].split(',');
+  const ancho = l => Math.max(...letras[l].map(f => f.length));
+
+  // fotogramas del glitch: franjas [fila inicial, fila final, desplazamiento, opacidad]
+  const GLITCH = [
+    [[0, 5, -1, 1], [5, 9, 2, .5], [9, 13, 0, 1]],
+    [[0, 3, 2, 1], [3, 8, -1, 1], [8, 13, 1, .5]],
+    [[0, 7, 0, 1], [7, 10, -2, .4], [10, 13, 1, 1]],
+    [[0, 4, -1, .5], [4, 9, 0, 1], [9, 13, 1, 1]]];
+
+  const GRUPO = 15, NOMBRES = ['días', 'horas', 'minutos', 'segundos'];
+  const fin = new Date(META[0], META[1] - 1, META[2]);
+  const quieto = matchMedia('(prefers-reduced-motion:reduce)');
+  let valor = [], glitch = [0, 1, 2, 3].map(() => ({ desde: -1e9, fuerza: 1 }));
+  const enGlitch = (g, ahora) => Math.floor((ahora - g.desde) / (100 * g.fuerza));
+
+  const cuenta = ahora => {
+    const anchos = valor.map(v => v.length * 10 - 2);
+    let px = Math.floor((W - anchos.reduce((a, b) => a + b, 0) - GRUPO * 3) / 2);
+    const py = Math.max(4, Math.floor((H - 76 - 27) / 2));
+    valor.forEach((v, n) => {
+      const g = glitch[n], paso = enGlitch(g, ahora);
+      const franjas = GLITCH[paso] && !quieto.matches ? GLITCH[paso] : [[0, 13, 0, 1]];
+      x.fillStyle = '#e8e8e8';
+      for (const [a, b, dx, op] of franjas) {
+        x.globalAlpha = op;
+        [...v].forEach((d, i) => pinta(cifras[d].slice(a, b), px + i * 10 + dx * g.fuerza, py + a));
+      }
+      x.globalAlpha = .6;
+      const palabra = [...NOMBRES[n]], total = palabra.reduce((s, l) => s + ancho(l) + 1, -1);
+      let lx = px + Math.floor((anchos[n] - total) / 2);
+      for (const l of palabra) { pinta(letras[l], lx, py + 17); lx += ancho(l) + 1; }
+      if (n < 3) {
+        x.globalAlpha = .35;
+        const cx = px + anchos[n] + (GRUPO - 1) / 2;
+        x.fillRect(cx, py + 4, 1, 1); x.fillRect(cx, py + 8, 1, 1);
+      }
+      px += anchos[n] + GRUPO;
+    });
+    x.globalAlpha = 1;
+  };
+
+  // ===== MINIJUEGO =====
+  const X0 = 14;                             // posición del triceratops
+  const G = 520, SALTO = 150;                // gravedad e impulso
+  const V0 = 90, VMAX = 180, ACEL = 1.6;     // velocidad inicial, máxima y aceleración
+
+  const cuerpo = [
+    '................XX......',
+    '...............XXXX..X..',
+    '...............XXXXX.X..',
+    '......XXXXXX...XXXXXXX..',
+    '....XXXXXXXXXX.XXX.XXX.X',
+    '...XXXXXXXXXXXXXXXXXXXXX',
+    '..XXXXXXXXXXXXXXXXXXXXXX',
+    '.XXXXXXXXXXXXXXXXXXXXXX.',
+    'XX.XXXXXXXXXXXXX.XXXX...',
+    'X..XXXXXXXXXXXX.........'];
+  const patas = [
+    ['...XXX.....XXX', '...XX......XX.', '...XX......XX.'],
+    ['...XXX.....XXX', '..XX........XX', '..X..........X'],
+    ['....XXX...XXX.', '.....XX...XX..', '......X...X...']];
+  const cristales = [
+    ['..X..', '..X..', '.XX..', '.XX..', '.XXX.', '.XXX.', 'XXXX.', 'XXXXX', 'XXXXX'],
+    ['...X...', '...X...', '..XX...', '..XX...', '..XXX..', '..XXX.X', 'X.XXX.X', 'X.XXXXX', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX'],
+    ['..X.........', '..X.....X...', '.XX.....XX..', '.XXX.X..XX..', '.XXX.X.XXXX.', 'XXXXXX.XXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX']];
+
+  let estado = 'espera', y = 0, vy = 0, v = V0, dist = 0, obs = [], falta = 0, buffer = 0, muerte = 0;
+
+  const juego = () => {
+    const suelo = H - 22, d = Math.floor(dist);
+    x.fillStyle = '#808080'; // blanco al 50 % sobre negro
+    x.fillRect(0, suelo, W, 1);
+    for (let i = Math.floor(d / 9) - 1; i * 9 < d + W; i++) {
+      const h = (Math.abs(i) * 7919) % 13;
+      if (h < 6) x.fillRect(i * 9 + h - d, suelo + 2 + h % 5, 1 + h % 3, 1);
+    }
+    for (const o of obs) pinta(o.f, Math.round(o.x), suelo - o.f.length);
+    const p = estado !== 'corre' || y > 0 ? patas[0] : patas[1 + Math.floor(dist / 9) % 2];
+    pinta([...cuerpo, ...p], X0, suelo - 13 - Math.round(y));
+  };
+
+  const paso = dt => {
+    v = Math.min(VMAX, v + ACEL * dt);
+    dist += v * dt;
+    buffer -= dt;
+    if (y <= 0 && buffer > 0) { vy = SALTO; buffer = 0; }
+    y += vy * dt; vy -= G * dt;
+    if (y <= 0) { y = 0; vy = 0; }
+    falta -= v * dt;
+    if (falta <= 0) {
+      obs.push({ f: cristales[Math.floor(Math.random() * (dist > 400 ? 3 : 2))], x: W });
+      falta = v * (.95 + Math.random() * .9);
+    }
+    for (const o of obs) o.x -= v * dt;
+    obs = obs.filter(o => o.x > -20);
+    // choque con margen: algo más pequeño que el dibujo
+    if (obs.some(o => o.x + 1 < X0 + 20 && o.x + o.f[0].length - 1 > X0 + 4 && y < o.f.length - 2)) {
+      estado = 'fin'; muerte = performance.now();
+    }
+  };
+
+  // ===== DIBUJO: solo se repite mientras algo se mueve =====
+  let pedido = 0, antes = 0;
+  const dibuja = ahora => {
+    pedido = 0;
+    let dt = Math.min(.05, Math.max(0, (ahora - antes) / 1000)); antes = ahora;
+    while (dt > 0 && estado === 'corre') { paso(Math.min(dt, 1 / 120)); dt -= 1 / 120; }
+    x.clearRect(0, 0, W, H);
+    cuenta(ahora); juego();
+    if (estado === 'corre' || glitch.some(g => enGlitch(g, ahora) < 5)) pide();
+  };
+  const pide = () => { pedido ||= requestAnimationFrame(dibuja); };
+
+  const tic = () => {
+    const s = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
+    const n = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60]
+      .map((q, i) => String(q).padStart(i ? 2 : 3, '0'));
+    if (n.join() === valor.join()) return;
+    // minutos: glitch suave; horas y días: fuerte; segundos: ninguno (salvo al abrir)
+    const fuerza = n[1] !== valor[1] || n[0] !== valor[0] ? 2 : 1;
+    n.forEach((q, i) => { if (q !== valor[i] && (i < 3 || !valor.length)) glitch[i] = { desde: performance.now(), fuerza }; });
+    valor = n;
+    t.textContent = n.map((q, i) => `${+q} ${NOMBRES[i]}`).join(', ');
+    pide();
+  };
+
+  const pulsa = repetida => {
+    if (estado === 'corre') { buffer = .12; return; }
+    if (repetida || (muerte && performance.now() - muerte < 400)) return;
+    y = vy = dist = buffer = 0; v = V0; obs = []; falta = V0 * .8;
+    estado = 'corre'; antes = performance.now();
+    pide();
+  };
+  addEventListener('pointerdown', e => e.isPrimary && pulsa(false));
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
+    e.preventDefault(); pulsa(e.repeat);
+  });
+
+  const mide = () => {
+    const r = devicePixelRatio || 1;
+    P = Math.max(1, Math.round((innerWidth < 700 ? 2 : 3) * r));
+    c.width = Math.round(innerWidth * r); c.height = Math.round(innerHeight * r);
+    c.style.width = c.width / r + 'px'; c.style.height = c.height / r + 'px';
+    W = Math.ceil(c.width / P); H = Math.floor(c.height / P);
+    x.setTransform(P, 0, 0, P, 0, 0);
+    pide();
+  };
+  addEventListener('resize', mide);
+  mide(); tic();
+  setInterval(tic, 200);
+}
+</script>
+</body>
+</html>
